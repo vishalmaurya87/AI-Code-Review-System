@@ -1,6 +1,6 @@
-
-import { useState } from 'react'
-import './App.css'
+import Editor from "@monaco-editor/react";
+import { useState } from "react";
+import "./App.css";
 
 const starterCode = `function calculateTotal(price, quantity) {
   var total = price * quantity;
@@ -11,147 +11,123 @@ const starterCode = `function calculateTotal(price, quantity) {
 }
 
 // TODO: Add input validation
-calculateTotal(100, 5);`
+calculateTotal(100, 5);`;
 
 function App() {
-  const [activePage, setActivePage] = useState('Dashboard')
-  const [code, setCode] = useState(starterCode)
-  const [language, setLanguage] = useState('JavaScript')
-  const [result, setResult] = useState(null)
-  const [history, setHistory] = useState([])
-  const [fileName, setFileName] = useState('Untitled.js')
+  const [activePage, setActivePage] = useState("Dashboard");
+  const [code, setCode] = useState(starterCode);
+  const [language, setLanguage] = useState("JavaScript");
+  const [result, setResult] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [fileName, setFileName] = useState("Untitled.js");
 
-  const analyzeCode = () => {
+  const analyzeCode = async () => {
     if (!code.trim()) {
-      alert('Please enter some code before analysis.')
-      return
+      alert("Please enter some code before analysis.");
+      return;
     }
 
-    // Simple frontend demo rules.
-    // This will later be replaced by our Python ML/AI service.
-    const checks = [
-      {
-        pattern: /\beval\s*\(/g,
-        title: 'Potentially unsafe eval() usage',
-        description: 'eval() executes dynamic code and can introduce security risks.',
-        severity: 'High',
-        suggestion: 'Avoid eval(). Use safer alternatives such as JSON.parse() where appropriate.'
-      },
-      {
-        pattern: /\bvar\s+/g,
-        title: 'Use of var declaration',
-        description: 'var has function scope and can lead to unexpected variable behavior.',
-        severity: 'Low',
-        suggestion: 'Prefer const or let for clearer variable scoping.'
-      },
-      {
-        pattern: /console\.log\s*\(/g,
-        title: 'Console statement found',
-        description: 'Debugging statements may be left in production code.',
-        severity: 'Low',
-        suggestion: 'Remove unnecessary console.log() statements before deployment.'
-      },
-      {
-        pattern: /TODO|FIXME/g,
-        title: 'Incomplete code detected',
-        description: 'A TODO or FIXME comment indicates unfinished work.',
-        severity: 'Medium',
-        suggestion: 'Review and complete the pending implementation.'
+    try {
+      // Send source code to Express backend
+      const response = await fetch("http://localhost:5000/api/review/analyze", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          code: code,
+          language: language,
+          fileName: fileName,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Analysis failed.");
       }
-    ]
 
-    const foundIssues = []
+      // Convert backend response into our frontend format
+      const analysis = {
+        id: Date.now(),
+        fileName: data.fileName,
+        language: data.language,
+        score: data.riskScore,
+        issues: data.issues,
+        total: data.totalIssues,
+        date: new Date().toLocaleString(),
+      };
 
-    checks.forEach((check) => {
-      const matches = [...code.matchAll(check.pattern)]
-
-      matches.forEach((match) => {
-        const line = code.slice(0, match.index).split('\n').length
-
-        foundIssues.push({
-          ...check,
-          line
-        })
-      })
-    })
-
-    const high = foundIssues.filter(i => i.severity === 'High').length
-    const medium = foundIssues.filter(i => i.severity === 'Medium').length
-    const low = foundIssues.filter(i => i.severity === 'Low').length
-
-    const riskScore = Math.min(100, high * 30 + medium * 15 + low * 5)
-
-    const analysis = {
-      id: Date.now(),
-      fileName,
-      language,
-      score: riskScore,
-      issues: foundIssues,
-      total: foundIssues.length,
-      date: new Date().toLocaleString()
+      // Update results and history
+      setResult(analysis);
+      setHistory((prev) => [analysis, ...prev]);
+      setActivePage("Results");
+    } catch (error) {
+      console.error("Code analysis error:", error);
+      alert(
+        error.message ||
+          "Unable to connect to the backend. Please check your server.",
+      );
     }
-
-    setResult(analysis)
-    setHistory(prev => [analysis, ...prev])
-    setActivePage('Results')
-  }
+  };
 
   const handleFileUpload = (event) => {
-    const file = event.target.files?.[0]
-    if (!file) return
+    const file = event.target.files?.[0];
+    if (!file) return;
 
-    const reader = new FileReader()
+    const reader = new FileReader();
 
     reader.onload = (e) => {
-      setCode(String(e.target.result || ''))
-      setFileName(file.name)
+      setCode(String(e.target.result || ""));
+      setFileName(file.name);
 
-      const extension = file.name.split('.').pop()?.toLowerCase()
+      const extension = file.name.split(".").pop()?.toLowerCase();
       const languages = {
-        js: 'JavaScript',
-        jsx: 'JavaScript',
-        py: 'Python',
-        java: 'Java',
-        cpp: 'C++',
-        c: 'C',
-        ts: 'TypeScript',
-        tsx: 'TypeScript'
-      }
+        js: "JavaScript",
+        jsx: "JavaScript",
+        py: "Python",
+        java: "Java",
+        cpp: "C++",
+        c: "C",
+        ts: "TypeScript",
+        tsx: "TypeScript",
+      };
 
-      if (languages[extension]) setLanguage(languages[extension])
-      setResult(null)
-    }
+      if (languages[extension]) setLanguage(languages[extension]);
+      setResult(null);
+    };
 
-    reader.readAsText(file)
-    event.target.value = ''
-  }
+    reader.readAsText(file);
+    event.target.value = "";
+  };
 
   const openReview = () => {
-    setActivePage('Code Review')
-    setResult(null)
-  }
+    setActivePage("Code Review");
+    setResult(null);
+  };
 
   const scoreLabel = (score) => {
-    if (score >= 60) return 'High Risk'
-    if (score >= 25) return 'Medium Risk'
-    return 'Low Risk'
-  }
+    if (score >= 60) return "High Risk";
+    if (score >= 25) return "Medium Risk";
+    return "Low Risk";
+  };
 
   const navigation = [
-    { name: 'Dashboard', icon: '▦' },
-    { name: 'Code Review', icon: '⌘' },
-    { name: 'Review History', icon: '◷' }
-  ]
+    { name: "Dashboard", icon: "▦" },
+    { name: "Code Review", icon: "⌘" },
+    { name: "Review History", icon: "◷" },
+  ];
 
   return (
     <div className="app-layout">
-
       {/* Sidebar */}
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-icon">C</div>
           <div>
-            <h2>CodeReview<span>AI</span></h2>
+            <h2>
+              CodeReview<span>AI</span>
+            </h2>
             <p>DEVELOPER TOOLKIT</p>
           </div>
         </div>
@@ -162,7 +138,7 @@ function App() {
           {navigation.map((item) => (
             <button
               key={item.name}
-              className={`nav-item ${activePage === item.name ? 'active' : ''}`}
+              className={`nav-item ${activePage === item.name ? "active" : ""}`}
               onClick={() => setActivePage(item.name)}
             >
               <span className="nav-icon">{item.icon}</span>
@@ -191,11 +167,12 @@ function App() {
 
       {/* Main Content */}
       <main className="main-content">
-
         {/* Topbar */}
         <header className="topbar">
           <div>
-            <p className="breadcrumb">Workspace / <span>{activePage}</span></p>
+            <p className="breadcrumb">
+              Workspace / <span>{activePage}</span>
+            </p>
             <h2>{activePage}</h2>
           </div>
 
@@ -209,9 +186,8 @@ function App() {
         </header>
 
         <div className="page-content">
-
           {/* Dashboard */}
-          {activePage === 'Dashboard' && (
+          {activePage === "Dashboard" && (
             <>
               <section className="welcome-section">
                 <div>
@@ -249,7 +225,10 @@ function App() {
                   </div>
                   <h2>
                     {history.length
-                      ? Math.round(history.reduce((sum, item) => sum + item.score, 0) / history.length)
+                      ? Math.round(
+                          history.reduce((sum, item) => sum + item.score, 0) /
+                            history.length,
+                        )
                       : 0}
                     <small>/100</small>
                   </h2>
@@ -286,7 +265,10 @@ function App() {
                       <pre>{starterCode}</pre>
                     </div>
 
-                    <button className="primary-btn full-btn" onClick={openReview}>
+                    <button
+                      className="primary-btn full-btn"
+                      onClick={openReview}
+                    >
                       Open Code Editor →
                     </button>
                   </div>
@@ -298,7 +280,10 @@ function App() {
                       <h3>Recent Activity</h3>
                       <p>Your latest code analyses.</p>
                     </div>
-                    <button className="text-btn" onClick={() => setActivePage('Review History')}>
+                    <button
+                      className="text-btn"
+                      onClick={() => setActivePage("Review History")}
+                    >
                       View all
                     </button>
                   </div>
@@ -311,14 +296,18 @@ function App() {
                     </div>
                   ) : (
                     <div className="activity-list">
-                      {history.slice(0, 4).map(item => (
+                      {history.slice(0, 4).map((item) => (
                         <div className="activity-item" key={item.id}>
                           <div className="activity-file">JS</div>
                           <div className="activity-details">
                             <strong>{item.fileName}</strong>
-                            <span>{item.total} issues · {item.date}</span>
+                            <span>
+                              {item.total} issues · {item.date}
+                            </span>
                           </div>
-                          <span className={`risk-pill ${item.score >= 60 ? 'high' : item.score >= 25 ? 'medium' : 'low'}`}>
+                          <span
+                            className={`risk-pill ${item.score >= 60 ? "high" : item.score >= 25 ? "medium" : "low"}`}
+                          >
                             {item.score}/100
                           </span>
                         </div>
@@ -340,7 +329,9 @@ function App() {
                   <div className="feature-item">
                     <span className="feature-icon blue">⌘</span>
                     <h4>Code Analysis</h4>
-                    <p>Inspect source code for potential bugs and quality issues.</p>
+                    <p>
+                      Inspect source code for potential bugs and quality issues.
+                    </p>
                   </div>
                   <div className="feature-item">
                     <span className="feature-icon purple">✦</span>
@@ -350,7 +341,9 @@ function App() {
                   <div className="feature-item">
                     <span className="feature-icon orange">◈</span>
                     <h4>Risk Assessment</h4>
-                    <p>Understand potential risks with a score from 0 to 100.</p>
+                    <p>
+                      Understand potential risks with a score from 0 to 100.
+                    </p>
                   </div>
                   <div className="feature-item">
                     <span className="feature-icon green">◷</span>
@@ -363,7 +356,7 @@ function App() {
           )}
 
           {/* Code Review Workspace */}
-          {activePage === 'Code Review' && (
+          {activePage === "Code Review" && (
             <section className="workspace-page">
               <div className="section-intro">
                 <div>
@@ -380,13 +373,32 @@ function App() {
                     <input
                       className="file-name-input"
                       value={fileName}
-                      onChange={e => setFileName(e.target.value)}
+                      onChange={(e) => setFileName(e.target.value)}
                       aria-label="File name"
                     />
                   </div>
 
                   <div className="editor-options">
-                    <select value={language} onChange={e => setLanguage(e.target.value)}>
+                    <select
+                      value={language}
+                      onChange={(e) => {
+                        const selectedLanguage = e.target.value;
+                        setLanguage(selectedLanguage);
+
+                        const extensions = {
+                          JavaScript: "js",
+                          Python: "py",
+                          Java: "java",
+                          "C++": "cpp",
+                          C: "c",
+                          TypeScript: "ts",
+                        };
+
+                        setFileName(
+                          `Untitled.${extensions[selectedLanguage] || "txt"}`,
+                        );
+                      }}
+                    >
                       <option>JavaScript</option>
                       <option>Python</option>
                       <option>Java</option>
@@ -397,33 +409,61 @@ function App() {
 
                     <label className="upload-btn">
                       ↑ Upload File
-                      <input type="file" accept=".js,.jsx,.ts,.tsx,.py,.java,.cpp,.c,.txt" onChange={handleFileUpload} hidden />
+                      <input
+                        type="file"
+                        accept=".js,.jsx,.ts,.tsx,.py,.java,.cpp,.c,.txt"
+                        onChange={handleFileUpload}
+                        hidden
+                      />
                     </label>
                   </div>
                 </div>
 
-                <div className="editor-body">
-                  <div className="line-numbers" aria-hidden="true">
-                    {code.split('\n').map((_, i) => <span key={i}>{i + 1}</span>)}
-                  </div>
-                  <textarea
+                <div className="monaco-container">
+                  <Editor
+                    height="400px"
+                    language={
+                      {
+                        JavaScript: "javascript",
+                        Python: "python",
+                        Java: "java",
+                        "C++": "cpp",
+                        C: "c",
+                        TypeScript: "typescript",
+                      }[language]
+                    }
+                    theme="vs-dark"
                     value={code}
-                    onChange={e => setCode(e.target.value)}
-                    spellCheck="false"
-                    placeholder="Paste your source code here..."
-                    aria-label="Source code editor"
+                    onChange={(value) => setCode(value || "")}
+                    options={{
+                      minimap: { enabled: true },
+                      fontSize: 14,
+                      lineNumbers: "on",
+                      automaticLayout: true,
+                      scrollBeyondLastLine: false,
+                      tabSize: 2,
+                      wordWrap: "on",
+                      padding: { top: 15 },
+                    }}
                   />
                 </div>
 
                 <div className="editor-footer">
-                  <span>{code.split('\n').length} lines · {code.length} characters</span>
+                  <span>
+                    {code.split("\n").length} lines · {code.length} characters
+                  </span>
                   <span>{language}</span>
                 </div>
               </div>
 
               <div className="analyze-row">
-                <p>✦ Your code will be checked using demo rules in this version.</p>
-                <button className="primary-btn analyze-btn" onClick={analyzeCode}>
+                <p>
+                  ✦ Your code will be checked using demo rules in this version.
+                </p>
+                <button
+                  className="primary-btn analyze-btn"
+                  onClick={analyzeCode}
+                >
                   ✦ Analyze Code
                 </button>
               </div>
@@ -431,21 +471,28 @@ function App() {
           )}
 
           {/* Results */}
-          {activePage === 'Results' && result && (
+          {activePage === "Results" && result && (
             <section className="results-page">
               <div className="section-intro">
                 <div>
                   <h1>Analysis Results</h1>
                   <p>Review summary for {result.fileName}</p>
                 </div>
-                <button className="secondary-btn" onClick={openReview}>← Back to Editor</button>
+                <button className="secondary-btn" onClick={openReview}>
+                  ← Back to Editor
+                </button>
               </div>
 
               <div className="result-summary-grid">
                 <div className="panel risk-card">
                   <span className="result-label">CODE RISK SCORE</span>
-                  <div className="score-number">{result.score}<small>/100</small></div>
-                  <span className={`risk-pill ${result.score >= 60 ? 'high' : result.score >= 25 ? 'medium' : 'low'}`}>
+                  <div className="score-number">
+                    {result.score}
+                    <small>/100</small>
+                  </div>
+                  <span
+                    className={`risk-pill ${result.score >= 60 ? "high" : result.score >= 25 ? "medium" : "low"}`}
+                  >
                     {scoreLabel(result.score)}
                   </span>
                   <p>Demo score based on detected rule matches.</p>
@@ -454,10 +501,37 @@ function App() {
                 <div className="panel issue-summary">
                   <h3>Issue Summary</h3>
                   <div className="issue-counts">
-                    <div><strong>{result.total}</strong><span>Total Issues</span></div>
-                    <div><strong>{result.issues.filter(i => i.severity === 'High').length}</strong><span>High</span></div>
-                    <div><strong>{result.issues.filter(i => i.severity === 'Medium').length}</strong><span>Medium</span></div>
-                    <div><strong>{result.issues.filter(i => i.severity === 'Low').length}</strong><span>Low</span></div>
+                    <div>
+                      <strong>{result.total}</strong>
+                      <span>Total Issues</span>
+                    </div>
+                    <div>
+                      <strong>
+                        {
+                          result.issues.filter((i) => i.severity === "High")
+                            .length
+                        }
+                      </strong>
+                      <span>High</span>
+                    </div>
+                    <div>
+                      <strong>
+                        {
+                          result.issues.filter((i) => i.severity === "Medium")
+                            .length
+                        }
+                      </strong>
+                      <span>Medium</span>
+                    </div>
+                    <div>
+                      <strong>
+                        {
+                          result.issues.filter((i) => i.severity === "Low")
+                            .length
+                        }
+                      </strong>
+                      <span>Low</span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -474,17 +548,27 @@ function App() {
                   <div className="empty-state">
                     <span>✓</span>
                     <h4>No demo-rule issues detected!</h4>
-                    <p>This does not guarantee that the code is bug-free or secure.</p>
+                    <p>
+                      This does not guarantee that the code is bug-free or
+                      secure.
+                    </p>
                   </div>
                 ) : (
                   <div className="issue-list">
                     {result.issues.map((issue, index) => (
-                      <div className="issue-item" key={`${issue.title}-${index}`}>
+                      <div
+                        className="issue-item"
+                        key={`${issue.title}-${index}`}
+                      >
                         <div className="issue-line">L{issue.line}</div>
                         <div className="issue-content">
                           <div className="issue-title-row">
                             <h4>{issue.title}</h4>
-                            <span className={`severity ${issue.severity.toLowerCase()}`}>{issue.severity}</span>
+                            <span
+                              className={`severity ${issue.severity.toLowerCase()}`}
+                            >
+                              {issue.severity}
+                            </span>
                           </div>
                           <p>{issue.description}</p>
                           <div className="suggestion">
@@ -498,20 +582,23 @@ function App() {
               </div>
 
               <p className="demo-disclaimer">
-                This is a preliminary frontend demonstration, not a full security or ML-powered code review.
+                This is a preliminary frontend demonstration, not a full
+                security or ML-powered code review.
               </p>
             </section>
           )}
 
           {/* Review History */}
-          {activePage === 'Review History' && (
+          {activePage === "Review History" && (
             <section className="history-page">
               <div className="section-intro">
                 <div>
                   <h1>Review History</h1>
                   <p>View your code analysis activity in this session.</p>
                 </div>
-                <button className="primary-btn" onClick={openReview}>+ New Review</button>
+                <button className="primary-btn" onClick={openReview}>
+                  + New Review
+                </button>
               </div>
 
               <div className="panel history-panel">
@@ -520,7 +607,9 @@ function App() {
                     <span>◷</span>
                     <h4>No reviews found</h4>
                     <p>Submit your first code review to see it here.</p>
-                    <button className="primary-btn" onClick={openReview}>Start Code Review</button>
+                    <button className="primary-btn" onClick={openReview}>
+                      Start Code Review
+                    </button>
                   </div>
                 ) : (
                   <div className="history-table-wrap">
@@ -536,22 +625,29 @@ function App() {
                         </tr>
                       </thead>
                       <tbody>
-                        {history.map(item => (
+                        {history.map((item) => (
                           <tr key={item.id}>
                             <td>{item.fileName}</td>
                             <td>{item.language}</td>
                             <td>{item.total}</td>
                             <td>
-                              <span className={`risk-pill ${item.score >= 60 ? 'high' : item.score >= 25 ? 'medium' : 'low'}`}>
+                              <span
+                                className={`risk-pill ${item.score >= 60 ? "high" : item.score >= 25 ? "medium" : "low"}`}
+                              >
                                 {item.score}/100
                               </span>
                             </td>
                             <td>{item.date}</td>
                             <td>
-                              <button className="text-btn" onClick={() => {
-                                setResult(item)
-                                setActivePage('Results')
-                              }}>View Report</button>
+                              <button
+                                className="text-btn"
+                                onClick={() => {
+                                  setResult(item);
+                                  setActivePage("Results");
+                                }}
+                              >
+                                View Report
+                              </button>
                             </td>
                           </tr>
                         ))}
@@ -562,16 +658,18 @@ function App() {
               </div>
             </section>
           )}
-
         </div>
 
         <footer className="footer">
           <span>© 2026 CodeReview AI</span>
-          <span>Built for better code quality <span className="footer-heart">♥</span></span>
+          <span>
+            Built for better code quality{" "}
+            <span className="footer-heart">♥</span>
+          </span>
         </footer>
       </main>
     </div>
-  )
+  );
 }
 
-export default App
+export default App;

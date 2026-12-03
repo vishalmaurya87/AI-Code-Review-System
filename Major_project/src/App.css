@@ -1019,3 +1019,9 @@
     font-size: 21px;
   }
 }
+.monaco-container {
+  width: 100%;
+  min-height: 400px;
+  overflow: hidden;
+  background: #0a1220;
+}
